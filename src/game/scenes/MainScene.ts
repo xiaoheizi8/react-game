@@ -1,12 +1,17 @@
-// 主游戏场景 - 横版跑酷
+// 主游戏场景 - 三跑道跑酷
 import Phaser from 'phaser';
 import { useGameStore } from '../../store/gameStore';
 import { soundManager } from '../../utils/soundManager';
-import type { ThemeType } from '../../types/game';
+import type { LaneType, ThemeType } from '../../types/game';
 
 export class MainScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Text;
   private ground!: Phaser.GameObjects.Rectangle;
+  private lanes: { left: Phaser.GameObjects.Rectangle[]; center: Phaser.GameObjects.Rectangle[]; right: Phaser.GameObjects.Rectangle[] } = {
+    left: [],
+    center: [],
+    right: [],
+  };
   
   private obstacles!: Phaser.Physics.Arcade.Group;
   private coins!: Phaser.Physics.Arcade.Group;
@@ -15,8 +20,10 @@ export class MainScene extends Phaser.Scene {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private spaceKey!: Phaser.Input.Keyboard.Key;
   private shiftKey!: Phaser.Input.Keyboard.Key;
+  private aKey!: Phaser.Input.Keyboard.Key;
+  private dKey!: Phaser.Input.Keyboard.Key;
   
-  private gameSpeed = 400;
+  private gameSpeed = 300;
   private isSliding = false;
   private isInvincible = false;
   private magnetActive = false;
@@ -33,12 +40,9 @@ export class MainScene extends Phaser.Scene {
   private consecutiveObstacles = 0;
   private backgroundTiles: Phaser.GameObjects.Rectangle[] = [];
   
+  private lanePositions = { left: 250, center: 400, right: 550 };
   private currentTheme: ThemeType = 'city';
   private screenShakeIntensity = 0;
-  
-  // 玩家固定位置
-  private playerX = 150;
-  private playerGroundY = 480;
   
   // 因祸得福状态
   private blessingInDisguise = false;
@@ -51,12 +55,15 @@ export class MainScene extends Phaser.Scene {
     // 创建背景
     this.createBackground();
     
+    // 创建三条跑道
+    this.createLanes();
+    
     // 创建地面
     this.ground = this.add.rectangle(400, 550, 800, 100, 0x8B7355);
     this.physics.add.existing(this.ground, true);
     
-    // 创建玩家（倒霉熊）- 固定在屏幕左侧
-    this.player = this.add.text(this.playerX, this.playerGroundY, '🐻', { fontSize: '48px' });
+    // 创建玩家（倒霉熊）
+    this.player = this.add.text(400, 450, '🐻', { fontSize: '48px' });
     this.physics.add.existing(this.player);
     const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
     playerBody.setCollideWorldBounds(true);
@@ -73,10 +80,12 @@ export class MainScene extends Phaser.Scene {
     this.physics.add.overlap(this.player, this.coins, this.collectCoin, undefined, this);
     this.physics.add.overlap(this.player, this.powerUpItems, this.collectPowerUp, undefined, this);
     
-    // 设置键盘输入（只有跳跃和下滑）
+    // 设置键盘输入
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.spaceKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.shiftKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT);
+    this.aKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.A);
+    this.dKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.D);
     
     // 初始化音效
     soundManager.init();
@@ -96,11 +105,11 @@ export class MainScene extends Phaser.Scene {
     // 更新背景滚动
     this.updateBackground(delta);
     
-    // 玩家控制（只有跳跃和下滑）
-    this.handlePlayerInput();
+    // 更新跑道视觉效果
+    this.updateLanes();
     
-    // 保持玩家X位置固定
-    this.player.x = this.playerX;
+    // 玩家控制
+    this.handlePlayerInput();
     
     // 根据倒霉值调整游戏难度
     this.updateDifficultyByUnlucky();
@@ -186,6 +195,40 @@ export class MainScene extends Phaser.Scene {
     }
   }
 
+  private createLanes() {
+    const laneWidth = 150;
+    
+    // 左跑道
+    for (let i = 0; i < 3; i++) {
+      const tile = this.add.rectangle(250, i * 200, laneWidth, 200, 0x888888, 0.1);
+      this.lanes.left.push(tile);
+    }
+    
+    // 中跑道
+    for (let i = 0; i < 3; i++) {
+      const tile = this.add.rectangle(400, i * 200, laneWidth, 200, 0x888888, 0.1);
+      this.lanes.center.push(tile);
+    }
+    
+    // 右跑道
+    for (let i = 0; i < 3; i++) {
+      const tile = this.add.rectangle(550, i * 200, laneWidth, 200, 0x888888, 0.1);
+      this.lanes.right.push(tile);
+    }
+  }
+
+  private updateLanes() {
+    const currentLane = useGameStore.getState().stats.currentLane;
+    
+    // 高亮当前跑道
+    Object.keys(this.lanes).forEach((lane) => {
+      const alpha = lane === currentLane ? 0.3 : 0.1;
+      this.lanes[lane as LaneType].forEach((tile) => {
+        tile.setAlpha(alpha);
+      });
+    });
+  }
+
   private updateBackground(delta: number) {
     const speed = this.gameSpeed * delta / 1000;
     
@@ -200,15 +243,49 @@ export class MainScene extends Phaser.Scene {
 
   private handlePlayerInput() {
     const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
+    const currentLane = useGameStore.getState().stats.currentLane;
+    const targetX = this.lanePositions[currentLane];
     
-    // 跳跃（空格键或上箭头）
-    if (Phaser.Input.Keyboard.JustDown(this.spaceKey) || Phaser.Input.Keyboard.JustDown(this.cursors.up!)) {
+    // 平滑移动到目标跑道
+    if (Math.abs(this.player.x - targetX) > 5) {
+      const direction = targetX > this.player.x ? 1 : -1;
+      this.player.x += direction * 10;
+    }
+    
+    // 跳跃
+    if (Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
       this.handleJump();
     }
     
-    // 滑铲（Shift键或下箭头）
-    if ((this.shiftKey.isDown || this.cursors.down!.isDown) && playerBody.touching.down && !this.isSliding) {
+    // 滑铲
+    if (this.shiftKey.isDown && playerBody.touching.down && !this.isSliding) {
       this.handleSlide();
+    }
+    
+    // 左右切换跑道
+    if (Phaser.Input.Keyboard.JustDown(this.aKey) || Phaser.Input.Keyboard.JustDown(this.cursors.left!)) {
+      this.switchLane('left');
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.dKey) || Phaser.Input.Keyboard.JustDown(this.cursors.right!)) {
+      this.switchLane('right');
+    }
+  }
+
+  private switchLane(direction: 'left' | 'right') {
+    const currentLane = useGameStore.getState().stats.currentLane;
+    let newLane: LaneType = currentLane;
+    
+    if (direction === 'left') {
+      if (currentLane === 'center') newLane = 'left';
+      else if (currentLane === 'right') newLane = 'center';
+    } else {
+      if (currentLane === 'center') newLane = 'right';
+      else if (currentLane === 'left') newLane = 'center';
+    }
+    
+    if (newLane !== currentLane) {
+      useGameStore.getState().changeLane(newLane);
+      soundManager.playCombo();
     }
   }
 
@@ -298,65 +375,95 @@ export class MainScene extends Phaser.Scene {
   }
 
   private spawnObstacle() {
+    const currentLane = useGameStore.getState().stats.currentLane;
+    const lanes: LaneType[] = ['left', 'center', 'right'];
+    
+    // 随机选择一个跑道（优先不是当前跑道）
+    const availableLanes = lanes.filter(l => l !== currentLane);
+    const targetLane = Phaser.Math.RND.pick(availableLanes.length > 0 ? availableLanes : lanes);
+    const laneX = this.lanePositions[targetLane];
+    
     // 根据主题选择障碍物
     const currentTheme = this.currentTheme;
     let obstacleTypes: any[] = [];
     
     if (currentTheme === 'city') {
       obstacleTypes = [
-        // 地面障碍物（需要跳跃）
-        { emoji: '🪨', type: 'ground', y: 500, size: '40px', canSlide: false },
-        { emoji: '🚧', type: 'ground', y: 490, size: '45px', canSlide: false },
-        { emoji: '🕳️', type: 'ground', y: 510, size: '50px', canSlide: false },
-        // 低矮障碍物（可以滑铲）
-        { emoji: '📦', type: 'low', y: 470, size: '42px', canSlide: true },
-        // 空中障碍物（导弹、飞鸟等，需要下滑）
-        { emoji: '🚀', type: 'air', y: 380, size: '45px', canSlide: false },
-        { emoji: '🐝', type: 'air', y: 400, size: '38px', canSlide: false },
+        // 地刺（固定在地面）
+        { emoji: '🔺', type: 'spike', y: 500, size: '40px', canSlide: false, flying: false },
+        { emoji: '🪨', type: 'ground', y: 500, size: '40px', canSlide: false, flying: false },
+        // 横向飞行障碍物（导弹从右侧飞来）
+        { emoji: '🚀', type: 'missile', y: 400, size: '45px', canSlide: false, flying: true },
+        { emoji: '🐝', type: 'bee', y: 380, size: '38px', canSlide: false, flying: true },
+        // 低矮障碍物
+        { emoji: '📦', type: 'box', y: 470, size: '42px', canSlide: true, flying: false },
       ];
     } else if (currentTheme === 'forest') {
       obstacleTypes = [
-        // 地面障碍物
-        { emoji: '🪵', type: 'ground', y: 495, size: '40px', canSlide: false },
-        { emoji: '🍄', type: 'ground', y: 500, size: '35px', canSlide: false },
+        // 地刺
+        { emoji: '🔺', type: 'spike', y: 500, size: '40px', canSlide: false, flying: false },
+        { emoji: '🪵', type: 'log', y: 495, size: '40px', canSlide: false, flying: false },
+        // 横向飞行
+        { emoji: '🐝', type: 'bee', y: 380, size: '38px', canSlide: false, flying: true },
+        { emoji: '🦅', type: 'eagle', y: 350, size: '40px', canSlide: false, flying: true },
         // 低矮障碍物
-        { emoji: '🌳', type: 'low', y: 470, size: '48px', canSlide: true },
-        // 空中障碍物
-        { emoji: '🐝', type: 'air', y: 380, size: '38px', canSlide: false },
-        { emoji: '🦅', type: 'air', y: 350, size: '40px', canSlide: false },
+        { emoji: '🌳', type: 'tree', y: 470, size: '48px', canSlide: true, flying: false },
       ];
     } else {
       obstacleTypes = [
-        // 地面障碍物
-        { emoji: '🧊', type: 'ground', y: 500, size: '40px', canSlide: false },
-        { emoji: '⛄', type: 'ground', y: 485, size: '45px', canSlide: false },
+        // 地刺
+        { emoji: '🔺', type: 'spike', y: 500, size: '40px', canSlide: false, flying: false },
+        { emoji: '🧊', type: 'ice', y: 500, size: '40px', canSlide: false, flying: false },
+        // 横向飞行
+        { emoji: '❄️', type: 'snowflake', y: 400, size: '35px', canSlide: false, flying: true },
         // 低矮障碍物
-        { emoji: '🏔️', type: 'low', y: 470, size: '50px', canSlide: true },
-        // 空中障碍物
-        { emoji: '❄️', type: 'air', y: 400, size: '35px', canSlide: false },
+        { emoji: '⛄', type: 'snowman', y: 470, size: '45px', canSlide: true, flying: false },
       ];
     }
     
     // 随机选择障碍物
     const obstacle = Phaser.Math.RND.pick(obstacleTypes);
     
-    // 障碍物从屏幕右侧生成，向左移动（横版跑酷）
-    const obstacleObj = this.add.text(850, obstacle.y, obstacle.emoji, { fontSize: obstacle.size });
-    this.physics.add.existing(obstacleObj);
-    const body = obstacleObj.body as Phaser.Physics.Arcade.Body;
+    let obstacleObj: Phaser.GameObjects.Text;
     
-    // 障碍物向左移动（模拟玩家向前跑）
-    body.setVelocityX(-this.gameSpeed);
-    body.setAllowGravity(false);
-    body.setSize(35, 35);
+    if (obstacle.flying) {
+      // 横向飞行障碍物：从屏幕右侧飞向目标跑道
+      obstacleObj = this.add.text(850, obstacle.y, obstacle.emoji, { fontSize: obstacle.size });
+      this.physics.add.existing(obstacleObj);
+      const body = obstacleObj.body as Phaser.Physics.Arcade.Body;
+      body.setAllowGravity(false);
+      body.setSize(35, 35);
+      
+      // 使用Tween让障碍物飞向目标跑道
+      this.tweens.add({
+        targets: obstacleObj,
+        x: laneX,
+        duration: 1500,
+        ease: 'Linear',
+      });
+    } else {
+      // 地面固定障碍物：直接在跑道上生成，通过背景滚动效果接近
+      obstacleObj = this.add.text(laneX, obstacle.y, obstacle.emoji, { fontSize: obstacle.size });
+      this.physics.add.existing(obstacleObj);
+      const body = obstacleObj.body as Phaser.Physics.Arcade.Body;
+      body.setVelocityX(-this.gameSpeed);
+      body.setAllowGravity(false);
+      body.setSize(35, 35);
+    }
     
+    (obstacleObj as any).targetLane = targetLane;
     (obstacleObj as any).obstacleType = obstacle.type;
     (obstacleObj as any).canSlide = obstacle.canSlide;
+    (obstacleObj as any).isFlying = obstacle.flying;
     
     this.obstacles.add(obstacleObj);
   }
 
   private spawnCoins() {
+    const lanes: LaneType[] = ['left', 'center', 'right'];
+    const targetLane = Phaser.Math.RND.pick(lanes);
+    const laneX = this.lanePositions[targetLane];
+    
     const coinTypes = [
       { emoji: '🪙', type: 'normal', value: 10, chance: 0.7 },
       { emoji: '💎', type: 'diamond', value: 50, chance: 0.2 },
@@ -376,10 +483,10 @@ export class MainScene extends Phaser.Scene {
     const isAirCoin = Math.random() > 0.5;
     const yPos = isAirCoin ? 350 : 480;
     
-    // 生成金币链
+    // 生成金币链（在跑道上）
     const chainLength = Phaser.Math.Between(3, 6);
     for (let i = 0; i < chainLength; i++) {
-      const coin = this.add.text(850 + i * 50, yPos, coinType.emoji, { fontSize: '32px' });
+      const coin = this.add.text(laneX, yPos - i * 60, coinType.emoji, { fontSize: '32px' });
       this.physics.add.existing(coin);
       const body = coin.body as Phaser.Physics.Arcade.Body;
       body.setVelocityX(-this.gameSpeed);
@@ -388,12 +495,17 @@ export class MainScene extends Phaser.Scene {
       
       (coin as any).coinValue = coinType.value;
       (coin as any).coinType = coinType.type;
+      (coin as any).targetLane = targetLane;
       
       this.coins.add(coin);
     }
   }
 
   private spawnPowerUp() {
+    const lanes: LaneType[] = ['left', 'center', 'right'];
+    const targetLane = Phaser.Math.RND.pick(lanes);
+    const laneX = this.lanePositions[targetLane];
+    
     const powerUpTypes = [
       { emoji: '🛡️', type: 'shield', y: 400, size: '36px', rarity: 0.25 },
       { emoji: '🚀', type: 'rocket', y: 380, size: '38px', rarity: 0.2 },
@@ -417,7 +529,7 @@ export class MainScene extends Phaser.Scene {
       }
     }
     
-    const powerUpObj = this.add.text(850, selectedPowerUp.y, selectedPowerUp.emoji, { 
+    const powerUpObj = this.add.text(laneX, selectedPowerUp.y, selectedPowerUp.emoji, { 
       fontSize: selectedPowerUp.size 
     });
     this.physics.add.existing(powerUpObj);
@@ -427,6 +539,7 @@ export class MainScene extends Phaser.Scene {
     body.setSize(32, 32);
     
     (powerUpObj as any).powerUpType = selectedPowerUp.type;
+    (powerUpObj as any).targetLane = targetLane;
     
     // 道具闪烁效果
     this.tweens.add({
