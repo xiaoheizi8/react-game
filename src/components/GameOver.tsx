@@ -1,16 +1,19 @@
 // 游戏结束组件
+import { useNavigate } from 'react-router-dom';
 import { useGameStore } from '../store/gameStore';
 
 export function GameOver() {
-  const { stats, highScore, resetGame, setGameState } = useGameStore();
+  const navigate = useNavigate();
+  const { stats, highScore, resetGame } = useGameStore();
 
   const handleRestart = () => {
     resetGame();
-    setGameState('playing');
+    window.location.reload();
   };
 
   const handleMenu = () => {
     resetGame();
+    navigate('/');
   };
 
   const isNewHighScore = stats.score === highScore && stats.score > 0;
@@ -78,7 +81,7 @@ export function GameOver() {
             onClick={handleMenu}
             className="px-8 py-3 bg-gradient-to-r from-gray-500 to-gray-600 text-white text-xl font-bold rounded-full shadow-lg hover:scale-110 transition-transform duration-200"
           >
-            返回菜单
+            返回首页
           </button>
         </div>
       </div>

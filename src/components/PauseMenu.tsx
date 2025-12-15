@@ -1,7 +1,9 @@
 // 暂停菜单组件
+import { useNavigate } from 'react-router-dom';
 import { useGameStore } from '../store/gameStore';
 
 export function PauseMenu() {
+  const navigate = useNavigate();
   const { setGameState, resetGame } = useGameStore();
 
   const handleResume = () => {
@@ -10,6 +12,7 @@ export function PauseMenu() {
 
   const handleMenu = () => {
     resetGame();
+    navigate('/');
   };
 
   return (
@@ -39,7 +42,7 @@ export function PauseMenu() {
             onClick={handleMenu}
             className="px-10 py-3 bg-gradient-to-r from-gray-500 to-gray-600 text-white text-xl font-bold rounded-full shadow-lg hover:scale-110 transition-transform duration-200"
           >
-            返回菜单
+            返回首页
           </button>
         </div>
       </div>
