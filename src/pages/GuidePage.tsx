@@ -26,9 +26,8 @@ export function GuidePage() {
                 <span className="text-2xl">⌨️</span>
                 <div>
                   <strong>PC端：</strong>
-                  <p>空格键 - 跳跃/二段跳</p>
-                  <p>Shift键 - 滑铲</p>
-                  <p>A/D键或←→ - 切换跑道</p>
+                  <p>空格键/↑ - 跳跃/二段跳</p>
+                  <p>Shift键/↓ - 滑铲</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -37,7 +36,6 @@ export function GuidePage() {
                   <strong>移动端：</strong>
                   <p>上滑 - 跳跃/二段跳</p>
                   <p>下滑 - 滑铲</p>
-                  <p>左右滑 - 切换跑道</p>
                   <p>点击 - 快速跳跃</p>
                 </div>
               </div>
@@ -65,22 +63,23 @@ export function GuidePage() {
           {/* 障碍物 */}
           <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-2xl p-4 border-2 border-green-200">
             <h3 className="text-2xl font-bold text-green-600 mb-3">🚧 障碍物类型</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-gray-700">
+            <div className="space-y-3 text-gray-700">
               <div>
-                <p className="font-bold">城市主题 🏙️</p>
-                <p>🪨 石头、🚧 路障、🕳️ 坑洞、📦 箱子、🐝 蜜蜂</p>
+                <p className="font-bold text-lg">地面障碍物（需要跳跃）</p>
+                <p>🪨 石头、🚧 路障、🕳️ 坑洞、🪵 木头、🍄 蘑菇、🧊 冰块、⛄ 雪人</p>
               </div>
               <div>
-                <p className="font-bold">森林主题 🌲</p>
-                <p>🌳 倒木、🪵 木头、🍄 蘑菇、🐝 蜜蜂、🦅 老鹰</p>
+                <p className="font-bold text-lg">低矮障碍物（可以滑铲）</p>
+                <p>📦 箱子、🌳 倒木、🏔️ 冰山</p>
               </div>
               <div>
-                <p className="font-bold">雪地主题 ❄️</p>
-                <p>⛄ 雪人、🧊 冰块、❄️ 雪花、🏔️ 冰山</p>
+                <p className="font-bold text-lg">空中障碍物（需要下滑躲避）</p>
+                <p>🚀 导弹、🐝 蜜蜂、🦅 老鹰、❄️ 雪花</p>
               </div>
-              <div>
-                <p className="font-bold">特殊障碍 ⚠️</p>
-                <p>🧲 磁铁陷阱（吸金币）、💨 强风区（推角色）</p>
+              <div className="mt-3 p-3 bg-blue-100 rounded-lg">
+                <p className="font-bold text-blue-600">💡 提示：</p>
+                <p>障碍物从右侧飞来，随着距离越来越近！</p>
+                <p>地刺在地下不动，需要及时跳跃躲避！</p>
               </div>
             </div>
           </div>
@@ -101,14 +100,15 @@ export function GuidePage() {
             </div>
           </div>
 
-          {/* 三维跑道 */}
+          {/* 游戏技巧 */}
           <div className="bg-gradient-to-r from-blue-50 to-cyan-50 rounded-2xl p-4 border-2 border-blue-200">
-            <h3 className="text-2xl font-bold text-blue-600 mb-3">🛣️ 三维跑道</h3>
+            <h3 className="text-2xl font-bold text-blue-600 mb-3">💡 游戏技巧</h3>
             <div className="space-y-2 text-gray-700">
-              <p>游戏有<strong>左、中、右</strong>三条跑道</p>
-              <p>障碍物和金币分布在不同跑道</p>
-              <p>提前观察并切换到安全跑道</p>
-              <p className="font-bold text-blue-600">💡 二段跳：空中可以再次跳跃！</p>
+              <p>🎯 <strong>二段跳：</strong>空中可以再次跳跃，躲避连续障碍！</p>
+              <p>⚡ <strong>完美时机：</strong>在障碍物附近跳跃可减少倒霉值</p>
+              <p>🏃 <strong>滑铲技巧：</strong>低矮障碍物用滑铲更安全</p>
+              <p>🦆 <strong>下滑躲避：</strong>空中障碍物（导弹、飞鸟）需要下滑躲避</p>
+              <p>💰 <strong>金币优先：</strong>优先收集⭐幸运星，可大幅减少倒霉值</p>
             </div>
           </div>
 
