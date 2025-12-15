@@ -1,5 +1,5 @@
 import path from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig, Plugin } from "vite";
 import { miaodaDevPlugin } from "miaoda-sc-plugin";
 import react from "@vitejs/plugin-react";
 import svgr from "vite-plugin-svgr";
@@ -8,7 +8,7 @@ import svgr from "vite-plugin-svgr";
 export default defineConfig({
   plugins: [
     react(),
-    miaodaDevPlugin(),
+    miaodaDevPlugin() as unknown as Plugin[], // ← 安全断言
     svgr({
       svgrOptions: {
         icon: true,
@@ -17,7 +17,11 @@ export default defineConfig({
       },
     }),
   ],
+  server:{
+    cors: true,
+  },
   resolve: {
+
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },

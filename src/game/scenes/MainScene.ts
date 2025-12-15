@@ -75,11 +75,42 @@ export class MainScene extends Phaser.Scene {
     this.powerUpItems = this.physics.add.group();
     
     // 设置碰撞
-    this.physics.add.collider(this.player, this.ground);
-    this.physics.add.overlap(this.player, this.obstacles, this.hitObstacle, undefined, this);
-    this.physics.add.overlap(this.player, this.coins, this.collectCoin, undefined, this);
-    this.physics.add.overlap(this.player, this.powerUpItems, this.collectPowerUp, undefined, this);
-    
+ // 现在回调签名与 ArcadePhysicsCallback 完全匹配
+// this.physics.add.overlap(this.player, this.obstacles,  this.hitObstacle,   undefined, this);
+// this.physics.add.overlap(this.player, this.coins,       this.collectCoin,   undefined, this);
+// this.physics.add.overlap(this.player, this.powerUpItems,this.collectPowerUp,undefined, this);
+
+    this.physics.add.overlap(
+        this.player,
+        this.obstacles,
+        (obj1, obj2) => this.hitObstacle(obj1 as Phaser.Types.Physics.Arcade.GameObjectWithBody,
+            obj2 as Phaser.Types.Physics.Arcade.GameObjectWithBody),
+        undefined,
+        this
+    );
+
+// 80 行
+    this.physics.add.overlap(
+        this.player,
+        this.coins,
+        (obj1, obj2) => this.collectCoin(obj1 as Phaser.Types.Physics.Arcade.GameObjectWithBody,
+            obj2 as Phaser.Types.Physics.Arcade.GameObjectWithBody),
+        undefined,
+        this
+    );
+
+// 81 行
+    this.physics.add.overlap(
+        this.player,
+        this.powerUpItems,
+        (obj1, obj2) => this.collectPowerUp(obj1 as Phaser.Types.Physics.Arcade.GameObjectWithBody,
+            obj2 as Phaser.Types.Physics.Arcade.GameObjectWithBody),
+        undefined,
+        this
+    );
+
+// 地面用 collider 无回调，保持原句即可
+this.physics.add.collider(this.player, this.ground);
     // 设置键盘输入
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.spaceKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
@@ -554,9 +585,9 @@ export class MainScene extends Phaser.Scene {
   }
 
   private hitObstacle(
-    player: Phaser.Types.Physics.Arcade.GameObjectWithBody,
-    obstacle: Phaser.Types.Physics.Arcade.GameObjectWithBody
-  ) {
+      _player: Phaser.Types.Physics.Arcade.GameObjectWithBody,
+      obstacle: Phaser.Types.Physics.Arcade.GameObjectWithBody
+  ):void {
     // 因祸得福：爬起瞬间撞障碍，障碍变金币
     if (this.blessingInDisguise) {
       this.convertObstacleToCoin(obstacle as Phaser.GameObjects.Text);
@@ -613,9 +644,9 @@ export class MainScene extends Phaser.Scene {
   }
 
   private collectCoin(
-    player: Phaser.Types.Physics.Arcade.GameObjectWithBody,
-    coin: Phaser.Types.Physics.Arcade.GameObjectWithBody
-  ) {
+      _player: Phaser.Types.Physics.Arcade.GameObjectWithBody,
+      coin: Phaser.Types.Physics.Arcade.GameObjectWithBody
+  ):void {
     const coinValue = (coin as any).coinValue || 10;
     const coinType = (coin as any).coinType || 'normal';
     
@@ -643,9 +674,9 @@ export class MainScene extends Phaser.Scene {
   }
 
   private collectPowerUp(
-    player: Phaser.Types.Physics.Arcade.GameObjectWithBody,
-    powerUp: Phaser.Types.Physics.Arcade.GameObjectWithBody
-  ) {
+      _player: Phaser.Types.Physics.Arcade.GameObjectWithBody,
+      powerUp: Phaser.Types.Physics.Arcade.GameObjectWithBody
+  ): void {
     const powerUpType = (powerUp as any).powerUpType;
     
     soundManager.playPowerUp();
