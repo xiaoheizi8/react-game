@@ -471,12 +471,29 @@ export class MainScene extends Phaser.Scene {
     
     // 随机选择障碍物
     const obstacle = Phaser.Math.RND.pick(obstacleTypes);
-    const obstacleObj = this.add.text(850, obstacle.y, obstacle.emoji, { fontSize: obstacle.size });
+    
+    // 障碍物在指定跑道的X坐标上生成，从屏幕下方向上移动（模拟玩家向前跑）
+    // 实际上应该从屏幕下方（y > 600）生成，向上移动
+    const obstacleObj = this.add.text(laneX, 700, obstacle.emoji, { fontSize: obstacle.size });
     this.physics.add.existing(obstacleObj);
     const body = obstacleObj.body as Phaser.Physics.Arcade.Body;
-    body.setVelocityX(-this.gameSpeed);
+    
+    // 障碍物向上移动（模拟玩家向前跑）
+    body.setVelocityY(-this.gameSpeed);
     body.setAllowGravity(false);
     body.setSize(35, 35);
+    
+    // 使用Tween动画将障碍物移动到目标Y位置
+    this.tweens.add({
+      targets: obstacleObj,
+      y: obstacle.y,
+      duration: 500,
+      ease: 'Linear',
+      onComplete: () => {
+        // 到达目标位置后停止移动
+        body.setVelocityY(0);
+      }
+    });
     
     (obstacleObj as any).targetLane = targetLane;
     (obstacleObj as any).obstacleHeight = obstacle.height;
