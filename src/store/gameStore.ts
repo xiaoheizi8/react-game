@@ -1,12 +1,15 @@
 // 游戏状态管理
 import { create } from 'zustand';
-import type { GameState, GameStats, Achievement, PowerUp } from '../types/game';
+import { persist } from 'zustand/middleware';
+import type { GameState, GameStats, Achievement, PowerUp, Currency, Upgrade, LaneType, HeightLayer } from '../types/game';
 
 interface GameStore {
   gameState: GameState;
   stats: GameStats;
   powerUps: PowerUp[];
   achievements: Achievement[];
+  currency: Currency;
+  upgrades: Upgrade[];
   soundEnabled: boolean;
   highScore: number;
   
@@ -14,6 +17,7 @@ interface GameStore {
   updateStats: (stats: Partial<GameStats>) => void;
   addScore: (points: number) => void;
   addCoins: (amount: number) => void;
+  addCurrency: (type: 'coins' | 'screws' | 'honey', amount: number) => void;
   incrementCombo: () => void;
   resetCombo: () => void;
   loseLife: () => void;
@@ -22,6 +26,23 @@ interface GameStore {
   updateAchievement: (id: string, progress: number) => void;
   toggleSound: () => void;
   resetGame: () => void;
+  
+  // 倒霉值系统
+  addUnluckyGauge: (amount: number) => void;
+  reduceUnluckyGauge: (amount: number) => void;
+  getUnluckyLevel: () => 'normal' | 'small' | 'super';
+  
+  // 跑道系统
+  changeLane: (lane: LaneType) => void;
+  changeLayer: (layer: HeightLayer) => void;
+  
+  // 完美跳跃
+  incrementPerfectJumps: () => void;
+  resetPerfectJumps: () => void;
+  
+  // 升级系统
+  upgradeSkill: (id: string) => boolean;
+  getUpgradeLevel: (id: string) => number;
 }
 
 const initialStats: GameStats = {
@@ -31,6 +52,12 @@ const initialStats: GameStats = {
   combo: 0,
   lives: 3,
   multiplier: 1,
+  unluckyGauge: 0,
+  perfectJumps: 0,
+  currentLane: 'center',
+  currentLayer: 'ground',
+  currentTheme: 'city',
+  segmentProgress: 0,
 };
 
 const initialAchievements: Achievement[] = [
@@ -68,118 +95,39 @@ const initialAchievements: Achievement[] = [
   },
 ];
 
-export const useGameStore = create<GameStore>((set, get) => ({
-  gameState: 'menu',
-  stats: { ...initialStats },
-  powerUps: [
-    { type: 'shield', emoji: '🛡️', duration: 5000, active: false },
-    { type: 'rocket', emoji: '🚀', duration: 3000, active: false },
-    { type: 'sprint', emoji: '🏃', duration: 4000, active: false },
-  ],
-  achievements: [...initialAchievements],
-  soundEnabled: true,
-  highScore: 0,
+const initialUpgrades: Upgrade[] = [
+  {
+    id: 'magnet_duration',
+    name: '磁铁时长',
+    description: '增加磁铁持续时间',
+    level: 0,
+    maxLevel: 10,
+    cost: 100,
+    costType: 'coin',
+  },
+  {
+    id: 'rocket_fuel',
+    name: '火箭燃料',
+    description: '增加火箭背包燃料',
+    level: 0,
+    maxLevel: 10,
+    cost: 150,
+    costType: 'coin',
+  },
+  {
+    id: 'shield_layer',
+    name: '初始保护罩',
+    description: '游戏开始时获得保护罩',
+    level: 0,
+    maxLevel: 3,
+    cost: 200,
+    costType: 'coin',
+  },
+];
 
-  setGameState: (state) => set({ gameState: state }),
-
-  updateStats: (newStats) =>
-    set((state) => ({
-      stats: { ...state.stats, ...newStats },
-    })),
-
-  addScore: (points) =>
-    set((state) => {
-      const multiplier = state.stats.multiplier;
-      const finalPoints = Math.floor(points * multiplier);
-      const newScore = state.stats.score + finalPoints;
-      
-      // 更新高分
-      const newHighScore = Math.max(state.highScore, newScore);
-      
-      // 更新成就
-      get().updateAchievement('score_10000', newScore);
-      
-      return {
-        stats: { ...state.stats, score: newScore },
-        highScore: newHighScore,
-      };
-    }),
-
-  addCoins: (amount) =>
-    set((state) => {
-      const newCoins = state.stats.coins + amount;
-      get().updateAchievement('coins_500', newCoins);
-      return {
-        stats: { ...state.stats, coins: newCoins },
-      };
-    }),
-
-  incrementCombo: () =>
-    set((state) => {
-      const newCombo = state.stats.combo + 1;
-      let newMultiplier = state.stats.multiplier;
-      
-      // 连续收集10个金币激活2倍积分
-      if (newCombo >= 10 && newCombo % 10 === 0) {
-        newMultiplier = 2;
-      }
-      
-      return {
-        stats: {
-          ...state.stats,
-          combo: newCombo,
-          multiplier: newMultiplier,
-        },
-      };
-    }),
-
-  resetCombo: () =>
-    set((state) => ({
-      stats: { ...state.stats, combo: 0, multiplier: 1 },
-    })),
-
-  loseLife: () =>
-    set((state) => {
-      const newLives = state.stats.lives - 1;
-      if (newLives <= 0) {
-        get().setGameState('gameover');
-      }
-      return {
-        stats: { ...state.stats, lives: newLives },
-      };
-    }),
-
-  activatePowerUp: (type) =>
-    set((state) => ({
-      powerUps: state.powerUps.map((p) =>
-        p.type === type ? { ...p, active: true } : p
-      ),
-    })),
-
-  deactivatePowerUp: (type) =>
-    set((state) => ({
-      powerUps: state.powerUps.map((p) =>
-        p.type === type ? { ...p, active: false } : p
-      ),
-    })),
-
-  updateAchievement: (id, progress) =>
-    set((state) => ({
-      achievements: state.achievements.map((a) =>
-        a.id === id
-          ? {
-              ...a,
-              current: Math.max(a.current, progress),
-              completed: progress >= a.target,
-            }
-          : a
-      ),
-    })),
-
-  toggleSound: () => set((state) => ({ soundEnabled: !state.soundEnabled })),
-
-  resetGame: () =>
-    set({
+export const useGameStore = create<GameStore>()(
+  persist(
+    (set, get) => ({
       gameState: 'menu',
       stats: { ...initialStats },
       powerUps: [
@@ -187,5 +135,233 @@ export const useGameStore = create<GameStore>((set, get) => ({
         { type: 'rocket', emoji: '🚀', duration: 3000, active: false },
         { type: 'sprint', emoji: '🏃', duration: 4000, active: false },
       ],
+      achievements: [...initialAchievements],
+      currency: { coins: 0, screws: 0, honey: 0 },
+      upgrades: [...initialUpgrades],
+      soundEnabled: true,
+      highScore: 0,
+
+      setGameState: (state) => set({ gameState: state }),
+
+      updateStats: (newStats) =>
+        set((state) => ({
+          stats: { ...state.stats, ...newStats },
+        })),
+
+      addScore: (points) =>
+        set((state) => {
+          const unluckyLevel = get().getUnluckyLevel();
+          let multiplier = state.stats.multiplier;
+          
+          // 超大倒霉状态：得分倍率 ×1.5
+          if (unluckyLevel === 'super') {
+            multiplier *= 1.5;
+          }
+          
+          const finalPoints = Math.floor(points * multiplier);
+          const newScore = state.stats.score + finalPoints;
+          
+          const newHighScore = Math.max(state.highScore, newScore);
+          get().updateAchievement('score_10000', newScore);
+          
+          return {
+            stats: { ...state.stats, score: newScore },
+            highScore: newHighScore,
+          };
+        }),
+
+      addCoins: (amount) =>
+        set((state) => {
+          const newCoins = state.stats.coins + amount;
+          get().updateAchievement('coins_500', newCoins);
+          return {
+            stats: { ...state.stats, coins: newCoins },
+          };
+        }),
+
+      addCurrency: (type, amount) =>
+        set((state) => ({
+          currency: { ...state.currency, [type]: state.currency[type] + amount },
+        })),
+
+      incrementCombo: () =>
+        set((state) => {
+          const newCombo = state.stats.combo + 1;
+          let newMultiplier = state.stats.multiplier;
+          
+          if (newCombo >= 10 && newCombo % 10 === 0) {
+            newMultiplier = 2;
+          }
+          
+          return {
+            stats: {
+              ...state.stats,
+              combo: newCombo,
+              multiplier: newMultiplier,
+            },
+          };
+        }),
+
+      resetCombo: () =>
+        set((state) => ({
+          stats: { ...state.stats, combo: 0, multiplier: 1 },
+        })),
+
+      loseLife: () =>
+        set((state) => {
+          const newLives = state.stats.lives - 1;
+          if (newLives <= 0) {
+            get().setGameState('gameover');
+          }
+          return {
+            stats: { ...state.stats, lives: newLives },
+          };
+        }),
+
+      activatePowerUp: (type) =>
+        set((state) => ({
+          powerUps: state.powerUps.map((p) =>
+            p.type === type ? { ...p, active: true } : p
+          ),
+        })),
+
+      deactivatePowerUp: (type) =>
+        set((state) => ({
+          powerUps: state.powerUps.map((p) =>
+            p.type === type ? { ...p, active: false } : p
+          ),
+        })),
+
+      updateAchievement: (id, progress) =>
+        set((state) => ({
+          achievements: state.achievements.map((a) =>
+            a.id === id
+              ? {
+                  ...a,
+                  current: Math.max(a.current, progress),
+                  completed: progress >= a.target,
+                }
+              : a
+          ),
+        })),
+
+      toggleSound: () => set((state) => ({ soundEnabled: !state.soundEnabled })),
+
+      resetGame: () =>
+        set({
+          gameState: 'menu',
+          stats: { ...initialStats },
+          powerUps: [
+            { type: 'shield', emoji: '🛡️', duration: 5000, active: false },
+            { type: 'rocket', emoji: '🚀', duration: 3000, active: false },
+            { type: 'sprint', emoji: '🏃', duration: 4000, active: false },
+          ],
+        }),
+
+      // 倒霉值系统
+      addUnluckyGauge: (amount) =>
+        set((state) => ({
+          stats: {
+            ...state.stats,
+            unluckyGauge: Math.min(100, state.stats.unluckyGauge + amount),
+          },
+        })),
+
+      reduceUnluckyGauge: (amount) =>
+        set((state) => ({
+          stats: {
+            ...state.stats,
+            unluckyGauge: Math.max(0, state.stats.unluckyGauge - amount),
+          },
+        })),
+
+      getUnluckyLevel: () => {
+        const gauge = get().stats.unluckyGauge;
+        if (gauge >= 90) return 'super';
+        if (gauge >= 60) return 'small';
+        return 'normal';
+      },
+
+      // 跑道系统
+      changeLane: (lane) =>
+        set((state) => ({
+          stats: { ...state.stats, currentLane: lane },
+        })),
+
+      changeLayer: (layer) =>
+        set((state) => ({
+          stats: { ...state.stats, currentLayer: layer },
+        })),
+
+      // 完美跳跃
+      incrementPerfectJumps: () =>
+        set((state) => {
+          const newPerfectJumps = state.stats.perfectJumps + 1;
+          
+          // 连续3次完美跳跃，给30分表现分
+          if (newPerfectJumps === 3) {
+            get().addScore(30);
+          }
+          
+          return {
+            stats: { ...state.stats, perfectJumps: newPerfectJumps },
+          };
+        }),
+
+      resetPerfectJumps: () =>
+        set((state) => ({
+          stats: { ...state.stats, perfectJumps: 0 },
+        })),
+
+      // 升级系统
+      upgradeSkill: (id) => {
+        const state = get();
+        const upgrade = state.upgrades.find((u) => u.id === id);
+        
+        if (!upgrade || upgrade.level >= upgrade.maxLevel) {
+          return false;
+        }
+        
+        const cost = upgrade.cost * (upgrade.level + 1);
+        const currencyType = upgrade.costType;
+        
+        if (currencyType === 'coin' && state.currency.coins < cost) {
+          return false;
+        }
+        if (currencyType === 'screw' && state.currency.screws < cost) {
+          return false;
+        }
+        if (currencyType === 'honey' && state.currency.honey < cost) {
+          return false;
+        }
+        
+        set((s) => ({
+          currency: {
+            ...s.currency,
+            [currencyType === 'coin' ? 'coins' : currencyType === 'screw' ? 'screws' : 'honey']:
+              s.currency[currencyType === 'coin' ? 'coins' : currencyType === 'screw' ? 'screws' : 'honey'] - cost,
+          },
+          upgrades: s.upgrades.map((u) =>
+            u.id === id ? { ...u, level: u.level + 1 } : u
+          ),
+        }));
+        
+        return true;
+      },
+
+      getUpgradeLevel: (id) => {
+        const upgrade = get().upgrades.find((u) => u.id === id);
+        return upgrade?.level || 0;
+      },
     }),
-}));
+    {
+      name: 'unlucky-bear-storage',
+      partialize: (state) => ({
+        currency: state.currency,
+        upgrades: state.upgrades,
+        highScore: state.highScore,
+        achievements: state.achievements,
+      }),
+    }
+  )
+);
