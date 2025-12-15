@@ -114,6 +114,9 @@ export class MainScene extends Phaser.Scene {
     // 根据倒霉值调整游戏难度
     this.updateDifficultyByUnlucky();
     
+    // 更新移动障碍物
+    this.updateMovingObstacles();
+    
     // 生成障碍物
     this.obstacleTimer += delta;
     const obstacleInterval = this.getObstacleInterval();
@@ -186,6 +189,59 @@ export class MainScene extends Phaser.Scene {
     
     // 更新玩家情绪动画
     this.updatePlayerEmotion();
+  }
+  
+  private updateMovingObstacles() {
+    this.obstacles.children.entries.forEach((obstacle) => {
+      const obstacleObj = obstacle as any;
+      
+      if (obstacleObj.isMoving) {
+        // 上下移动
+        obstacleObj.y += obstacleObj.moveDirection * 2;
+        
+        if (Math.abs(obstacleObj.y - obstacleObj.startY) > obstacleObj.moveRange) {
+          obstacleObj.moveDirection *= -1;
+        }
+      }
+      
+      // 磁铁陷阱效果
+      if (obstacleObj.isMagnetTrap) {
+        const distance = Phaser.Math.Distance.Between(
+          this.player.x,
+          this.player.y,
+          obstacleObj.x,
+          obstacleObj.y
+        );
+        
+        if (distance < 150) {
+          // 吸附金币干扰
+          this.coins.children.entries.forEach((coin) => {
+            const coinObj = coin as Phaser.GameObjects.Text;
+            const dx = obstacleObj.x - coinObj.x;
+            const dy = obstacleObj.y - coinObj.y;
+            const coinBody = coinObj.body as Phaser.Physics.Arcade.Body;
+            coinBody.setVelocity(dx * 2, dy * 2);
+          });
+        }
+      }
+      
+      // 强风区效果
+      if (obstacleObj.isWindZone) {
+        const distance = Phaser.Math.Distance.Between(
+          this.player.x,
+          this.player.y,
+          obstacleObj.x,
+          obstacleObj.y
+        );
+        
+        if (distance < 120) {
+          // 推动角色偏移
+          const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
+          const pushDirection = obstacleObj.x > this.player.x ? -1 : 1;
+          this.player.x += pushDirection * 3;
+        }
+      }
+    });
   }
 
   private createBackground() {
@@ -384,14 +440,38 @@ export class MainScene extends Phaser.Scene {
     const targetLane = Phaser.Math.RND.pick(availableLanes.length > 0 ? availableLanes : lanes);
     const laneX = this.lanePositions[targetLane];
     
-    const obstacleTypes = [
-      { emoji: '🪨', type: 'rock', y: 500, height: 'low' },
-      { emoji: '🌳', type: 'log', y: 480, height: 'low' },
-      { emoji: '🐝', type: 'bee', y: 400, height: 'high' },
-    ];
+    // 根据主题选择障碍物
+    const currentTheme = this.currentTheme;
+    let obstacleTypes: any[] = [];
     
+    if (currentTheme === 'city') {
+      obstacleTypes = [
+        { emoji: '🪨', type: 'rock', y: 500, height: 'low', size: '40px', canSlide: false },
+        { emoji: '🚧', type: 'barrier', y: 480, height: 'low', size: '45px', canSlide: true },
+        { emoji: '🕳️', type: 'hole', y: 510, height: 'low', size: '50px', canSlide: false },
+        { emoji: '📦', type: 'box', y: 490, height: 'low', size: '42px', canSlide: true },
+        { emoji: '🐝', type: 'bee', y: 380, height: 'high', size: '38px', canSlide: false, moving: true },
+      ];
+    } else if (currentTheme === 'forest') {
+      obstacleTypes = [
+        { emoji: '🌳', type: 'log', y: 480, height: 'low', size: '48px', canSlide: true },
+        { emoji: '🪵', type: 'wood', y: 495, height: 'low', size: '40px', canSlide: false },
+        { emoji: '🍄', type: 'mushroom', y: 500, height: 'low', size: '35px', canSlide: false },
+        { emoji: '🐝', type: 'bee', y: 380, height: 'high', size: '38px', canSlide: false, moving: true },
+        { emoji: '🦅', type: 'eagle', y: 350, height: 'high', size: '40px', canSlide: false, moving: true },
+      ];
+    } else {
+      obstacleTypes = [
+        { emoji: '⛄', type: 'snowman', y: 485, height: 'low', size: '45px', canSlide: false },
+        { emoji: '🧊', type: 'ice', y: 500, height: 'low', size: '40px', canSlide: false },
+        { emoji: '❄️', type: 'snowflake', y: 400, height: 'high', size: '35px', canSlide: false, moving: true },
+        { emoji: '🏔️', type: 'mountain', y: 470, height: 'low', size: '50px', canSlide: false },
+      ];
+    }
+    
+    // 随机选择障碍物
     const obstacle = Phaser.Math.RND.pick(obstacleTypes);
-    const obstacleObj = this.add.text(850, obstacle.y, obstacle.emoji, { fontSize: '40px' });
+    const obstacleObj = this.add.text(850, obstacle.y, obstacle.emoji, { fontSize: obstacle.size });
     this.physics.add.existing(obstacleObj);
     const body = obstacleObj.body as Phaser.Physics.Arcade.Body;
     body.setVelocityX(-this.gameSpeed);
@@ -400,8 +480,60 @@ export class MainScene extends Phaser.Scene {
     
     (obstacleObj as any).targetLane = targetLane;
     (obstacleObj as any).obstacleHeight = obstacle.height;
+    (obstacleObj as any).obstacleType = obstacle.type;
+    (obstacleObj as any).canSlide = obstacle.canSlide;
+    
+    // 移动障碍物（蜜蜂、老鹰等）
+    if (obstacle.moving) {
+      (obstacleObj as any).isMoving = true;
+      (obstacleObj as any).moveDirection = 1;
+      (obstacleObj as any).moveRange = 100;
+      (obstacleObj as any).startY = obstacle.y;
+    }
     
     this.obstacles.add(obstacleObj);
+    
+    // 特殊障碍：磁铁陷阱（10%概率）
+    if (Math.random() < 0.1) {
+      this.spawnMagnetTrap(targetLane);
+    }
+    
+    // 特殊障碍：强风区（8%概率）
+    if (Math.random() < 0.08) {
+      this.spawnWindZone(targetLane);
+    }
+  }
+  
+  private spawnMagnetTrap(targetLane: LaneType) {
+    const laneX = this.lanePositions[targetLane];
+    const trap = this.add.text(850, 450, '🧲', { fontSize: '45px' });
+    this.physics.add.existing(trap);
+    const body = trap.body as Phaser.Physics.Arcade.Body;
+    body.setVelocityX(-this.gameSpeed);
+    body.setAllowGravity(false);
+    body.setSize(40, 40);
+    
+    (trap as any).targetLane = targetLane;
+    (trap as any).obstacleType = 'magnet';
+    (trap as any).isMagnetTrap = true;
+    
+    this.obstacles.add(trap);
+  }
+  
+  private spawnWindZone(targetLane: LaneType) {
+    const laneX = this.lanePositions[targetLane];
+    const wind = this.add.text(850, 400, '💨', { fontSize: '50px' });
+    this.physics.add.existing(wind);
+    const body = wind.body as Phaser.Physics.Arcade.Body;
+    body.setVelocityX(-this.gameSpeed);
+    body.setAllowGravity(false);
+    body.setSize(45, 45);
+    
+    (wind as any).targetLane = targetLane;
+    (wind as any).obstacleType = 'wind';
+    (wind as any).isWindZone = true;
+    
+    this.obstacles.add(wind);
   }
 
   private spawnCoins() {
@@ -450,22 +582,48 @@ export class MainScene extends Phaser.Scene {
     const laneX = this.lanePositions[targetLane];
     
     const powerUpTypes = [
-      { emoji: '🛡️', type: 'shield' },
-      { emoji: '🚀', type: 'rocket' },
-      { emoji: '🏃', type: 'sprint' },
-      { emoji: '🧲', type: 'magnet' },
+      { emoji: '🛡️', type: 'shield', y: 400, size: '36px', rarity: 0.25 },
+      { emoji: '🚀', type: 'rocket', y: 380, size: '38px', rarity: 0.2 },
+      { emoji: '🏃', type: 'sprint', y: 420, size: '36px', rarity: 0.25 },
+      { emoji: '🧲', type: 'magnet', y: 410, size: '35px', rarity: 0.3 },
+      { emoji: '❤️', type: 'life', y: 400, size: '34px', rarity: 0.1 },
+      { emoji: '📈', type: 'multiplier', y: 390, size: '35px', rarity: 0.15 },
+      { emoji: '⭐', type: 'invincible', y: 400, size: '40px', rarity: 0.08 },
     ];
     
-    const powerUp = Phaser.Math.RND.pick(powerUpTypes);
-    const powerUpObj = this.add.text(850, 400, powerUp.emoji, { fontSize: '36px' });
+    // 根据稀有度随机选择道具
+    const rand = Math.random();
+    let cumulativeProbability = 0;
+    let selectedPowerUp = powerUpTypes[0];
+    
+    for (const powerUp of powerUpTypes) {
+      cumulativeProbability += powerUp.rarity;
+      if (rand <= cumulativeProbability) {
+        selectedPowerUp = powerUp;
+        break;
+      }
+    }
+    
+    const powerUpObj = this.add.text(850, selectedPowerUp.y, selectedPowerUp.emoji, { 
+      fontSize: selectedPowerUp.size 
+    });
     this.physics.add.existing(powerUpObj);
     const body = powerUpObj.body as Phaser.Physics.Arcade.Body;
     body.setVelocityX(-this.gameSpeed);
     body.setAllowGravity(false);
     body.setSize(32, 32);
     
-    (powerUpObj as any).powerUpType = powerUp.type;
+    (powerUpObj as any).powerUpType = selectedPowerUp.type;
     (powerUpObj as any).targetLane = targetLane;
+    
+    // 道具闪烁效果
+    this.tweens.add({
+      targets: powerUpObj,
+      alpha: 0.5,
+      duration: 500,
+      yoyo: true,
+      repeat: -1,
+    });
     
     this.powerUpItems.add(powerUpObj);
   }
@@ -581,6 +739,15 @@ export class MainScene extends Phaser.Scene {
       case 'magnet':
         this.activateMagnet();
         break;
+      case 'life':
+        this.activateExtraLife();
+        break;
+      case 'multiplier':
+        this.activateMultiplier();
+        break;
+      case 'invincible':
+        this.activateInvincible();
+        break;
     }
     
     powerUp.destroy();
@@ -608,10 +775,12 @@ export class MainScene extends Phaser.Scene {
 
   private activateSprint() {
     this.gameSpeed = 500;
+    this.isInvincible = true;
     this.player.setTint(0xffff00);
     
     this.time.delayedCall(4000, () => {
       this.gameSpeed = 300;
+      this.isInvincible = false;
       this.player.clearTint();
       useGameStore.getState().deactivatePowerUp('sprint');
     });
@@ -620,8 +789,90 @@ export class MainScene extends Phaser.Scene {
   private activateMagnet() {
     this.magnetActive = true;
     
-    this.time.delayedCall(5000, () => {
+    // 根据升级等级调整持续时间
+    const magnetLevel = useGameStore.getState().getUpgradeLevel('magnet_duration');
+    const duration = 5000 + magnetLevel * 200;
+    
+    this.time.delayedCall(duration, () => {
       this.magnetActive = false;
+    });
+  }
+  
+  private activateExtraLife() {
+    const currentLives = useGameStore.getState().stats.lives;
+    useGameStore.getState().updateStats({ lives: Math.min(currentLives + 1, 5) });
+    
+    // 显示特效
+    const lifeText = this.add.text(this.player.x, this.player.y - 50, '+1 生命', {
+      fontSize: '24px',
+      color: '#ff0000',
+    });
+    
+    this.tweens.add({
+      targets: lifeText,
+      y: lifeText.y - 50,
+      alpha: 0,
+      duration: 1000,
+      onComplete: () => lifeText.destroy(),
+    });
+  }
+  
+  private activateMultiplier() {
+    const currentMultiplier = useGameStore.getState().stats.multiplier;
+    useGameStore.getState().updateStats({ multiplier: currentMultiplier + 1 });
+    
+    // 10秒后恢复
+    this.time.delayedCall(10000, () => {
+      const newMultiplier = useGameStore.getState().stats.multiplier;
+      useGameStore.getState().updateStats({ multiplier: Math.max(1, newMultiplier - 1) });
+    });
+    
+    // 显示特效
+    const multiplierText = this.add.text(this.player.x, this.player.y - 50, '得分倍增！', {
+      fontSize: '28px',
+      color: '#ffd700',
+    });
+    
+    this.tweens.add({
+      targets: multiplierText,
+      y: multiplierText.y - 50,
+      alpha: 0,
+      duration: 1500,
+      onComplete: () => multiplierText.destroy(),
+    });
+  }
+  
+  private activateInvincible() {
+    this.isInvincible = true;
+    this.player.setTint(0xffd700);
+    
+    // 闪烁效果
+    this.tweens.add({
+      targets: this.player,
+      alpha: 0.5,
+      duration: 200,
+      yoyo: true,
+      repeat: 25,
+    });
+    
+    this.time.delayedCall(10000, () => {
+      this.isInvincible = false;
+      this.player.clearTint();
+      this.player.setAlpha(1);
+    });
+    
+    // 显示特效
+    const invincibleText = this.add.text(this.player.x, this.player.y - 50, '⭐ 无敌状态！', {
+      fontSize: '32px',
+      color: '#ffff00',
+    });
+    
+    this.tweens.add({
+      targets: invincibleText,
+      y: invincibleText.y - 50,
+      alpha: 0,
+      duration: 2000,
+      onComplete: () => invincibleText.destroy(),
     });
   }
 
